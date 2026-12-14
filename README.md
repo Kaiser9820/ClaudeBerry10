@@ -1,76 +1,62 @@
-<p align="center"><img src="banner.svg" width="100%" alt="ClaudeBerry10 on a BlackBerry Classic Q20. Illustrated launcher preview." /></p>
+<p align="center"><img src="banner.svg" width="100%" alt="ClaudeBerry10 · BlackBerry Classic Q20"></p>
 
-<h1 align="center">ClaudeBerry10</h1>
-<p align="center"><strong>Leave your laptop at home. Pick up the same Claude Code session on your Classic.</strong></p>
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="#server-setup">Server setup</a> · <a href="#build-the-bar">Build the BAR</a> · <a href="#key-guide">Key guide</a> · <a href="#device-testing">Device testing</a></p>
-<p align="center">By <a href="https://github.com/Kaiser9820">@Kaiser9820</a> · Inspired by <a href="https://github.com/0xProbabillity/claudeberry">ClaudeBerry</a> · Powered by <a href="https://github.com/BerryFarm/Term49">Term49</a></p>
+<h1 align="center">ClaudeBerry Link</h1>
+<p align="center"><strong>One laptop. One Classic. The same Claude Code terminal.</strong></p>
+<p align="center"><a href="#pair-once">Pair once</a> · <a href="#use-the-trackpad">Trackpad</a> · <a href="PORT.md">Build and troubleshooting</a> · <a href="#trust-and-limitations">Privacy</a></p>
 
-> **Experimental · 0.1 · Rooted BlackBerry 10.3.x**  
-> The banner is an illustration. Installation, keyboard input and live SSH still need testing on a physical Q20.
+> **0.3.0 experimental** · Rooted BlackBerry Classic Q20 with BB10 10.3.x Android runtime and a Linux laptop. Physical device validation pending.
 
-## What it does
+| [Download Q20 BAR](https://github.com/Kaiser9820/ClaudeBerry10/raw/refs/heads/main/ClaudeBerry10-Q20.bar) | [Alternative APK](https://github.com/Kaiser9820/ClaudeBerry10/raw/refs/heads/main/ClaudeBerry10.apk) | [Linux bridge.py](https://github.com/Kaiser9820/ClaudeBerry10/raw/refs/heads/main/bridge.py) | [Checksums](SHA256SUMS) |
+| --- | --- | --- | --- |
 
-Start a code review on your computer, detach, then open the same terminal on your BlackBerry. The phone speaks SSH directly to your server. A tmux session named `bb` keeps the work alive when Wi-Fi drops. Press Enter to reconnect.
+Open the app and continue a coding session from your pocket. Claude runs on the laptop, where your project and Claude account live. Link sends terminal output to the phone and returns your keystrokes to the same process. It starts a dedicated Claude Code CLI session and does not mirror a graphical Claude Desktop window.
 
-Claude Code runs on the server and uses its normal account and network connection. The phone needs no Anthropic API key, Android runtime or BerryCore. The launcher adds no relay or telemetry.
+<p align="center"><img src="home.png" width="47%" alt="Pair laptop on the Q20"> <img src="terminal.png" width="47%" alt="Example Claude Code approval prompt"></p>
+<p align="center"><em>Desktop renders of the Q20 screen code. The prompt is a scripted example.</em></p>
 
-## Quick start
+## Pair once
 
-Already have Term49? Try the launcher before installing a second app.
-
-1. [Prepare your server](#server-setup). Copy [claudeberry.sh](claudeberry.sh) to the phone's shared downloads folder.
-2. In Term49 with shared file access, run the command below.
+1. On Linux, install Python 3.10+, tmux, util-linux, OpenSSL and Claude Code. Sign in to Claude Code and open your project once. Download **bridge.py** to your Downloads folder.
+2. On the Q20, sideload the unsigned BAR. If the wrapper fails, open the signed APK instead. Both contain the same app.
+3. Put both devices on the same trusted Wi-Fi. In a laptop terminal, open the folder you want Claude to work in and run
 
    ```sh
-   sh /accounts/1000/shared/downloads/claudeberry.sh
+   python3 ~/Downloads/bridge.py pair
    ```
 
-3. Type your login, for example `alex@192.168.1.25`. Press Enter for port 22, then Enter to connect. Verify the host fingerprint before accepting it.
-4. Change to your project directory and run `claude`. Detach with Ctrl+B then D. Press Enter at the launcher to return.
+4. Choose **Pair laptop** on the Classic. Compare all four groups of characters. If they match, select **Match** on the phone and type **yes** on the laptop. Choose whether to start the bridge and Claude at login. With no service installed, leave that terminal running.
+5. In another laptop terminal, join the same live session with
 
-## Server setup
+   ```sh
+   python3 ~/Downloads/bridge.py attach
+   ```
 
-Use a trusted Linux machine with SSH enabled and a dedicated unprivileged user. Sign in to Claude Code there. Check the tools and the server's Ed25519 fingerprint locally.
+Open the app again to reconnect. If discovery fails, use **Menu → Link by address**. To restart the foreground bridge later, use `python3 ~/Downloads/bridge.py serve`.
 
-```sh
-tmux -V
-claude --version
-ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
-```
+## Use the trackpad
 
-To start on your computer first, run `tmux new-session -A -s bb`. An existing session with that name will be reused. Without tmux you get a normal shell that ends on disconnect.
+| Control | Result |
+| --- | --- |
+| Move up or down | Highlight a list item or move through a Claude prompt |
+| Center click | Select the focused item or send Enter to Claude |
+| Left or right | Move the cursor or navigate the quick panel |
+| Back | Send Escape in Link or close the quick panel |
+| Menu → Disconnect | Leave the laptop session running |
 
-## Build the BAR
+Read the current prompt before clicking. A click goes directly to the live terminal. There is no automatic approval, separate approval queue or background notification. Voice is available only through the manual SSH workflow.
 
-Download [Term49-0.4.1.8.bar](https://github.com/BerryFarm/Term49/releases/download/0.4.1.8/Term49-0.4.1.8.bar) from BerryFarm. Install Python 3.9+ and ImageMagick 7. From this repository run
+## Trust and limitations
 
-    python3 build.py ~/Downloads/Term49-0.4.1.8.bar
-    python3 test.py
+Pairing stores one laptop identity on the phone and one phone secret on the laptop. This is a software pairing. Anyone with the phone's copied credentials may have full terminal access. Use an unprivileged test account. To remove access, run `python3 ~/Downloads/bridge.py revoke` on the laptop and choose **Forget laptop** on the phone.
 
-The builder verifies the source SHA-256, generates a terminal icon, preserves the ARM executable and notices, and requests only internet access and native execution. Sideload **ClaudeBerry10.bar** with your unsigned BAR installer. It has a separate app ID. If it opens a local shell, run `sh ../app/native/claudeberry.sh` and report your OS version and whether that worked.
+The laptop must be awake and reachable. Discovery works on a local network. Away from home, use an existing private route such as a VPN and enter the private address. Do not expose port 42720 to the public internet. A phone disconnect preserves the tmux session. Restarting the laptop starts a fresh process if you enabled login startup.
 
-## Key guide
+## Build and test
 
-| Where | Key | Action |
-| --- | --- | --- |
-| Launcher | **Enter** | Connect or reconnect |
-| Launcher | **E** | Edit the saved destination |
-| Launcher | **K** | Generate an Ed25519 key if needed and show the public key |
-| Launcher | **Q** | Return to the local shell |
-| Terminal | **Tap upper left** | Toggle Term49 Meta mode |
-| Meta | **E** / **T** / **C** | Escape / Tab / Ctrl |
-| Meta | **H J K L** | Left, down, up, right |
-
-## Device testing
-
-The original OS 7 app uses Java ME. This BB10 implementation uses Term49's renderer, fonts and Meta keys. The original touch bar, themes and Whisper recording are absent. The offline checks cover ARM files, package digests, input validation, saved settings and simulated reconnects.
-
-[Report a Q20 test](https://github.com/Kaiser9820/ClaudeBerry10/issues/new) with your OS version, whether the launcher opened automatically, and whether reconnecting restored the session. Redact hostnames and never post credentials or keys.
-
-## Security
-
-The bundled SSH client is legacy OpenSSH 7.1p2. Use a trusted lab machine on a private network, avoid sensitive workloads and do not weaken SSH server settings. The destination, known hosts and optional key live in $HOME/.claudeberry10. Root access can expose keys. Use a passphrase and enroll only the public key on your server. Use a hostname or IPv4 address.
+See [PORT.md](PORT.md) for the architecture, setup and test notes. The build verifies the pinned upstream ZIP, runs the upstream Java suites, renders the screens and packages the APK and BAR. Run `python3 test_bridge.py` from the directory containing the Linux helper to exercise TLS over local pipes and a pseudoterminal. Wi-Fi discovery, real Claude sessions, microphone and physical Q20 input still need device tests.
 
 ## Credits
 
-Inspired by 0xProbabillity's ClaudeBerry and Mert Cobanov's berryssh. New source is GPL-2.0-or-later. [Term49](https://github.com/BerryFarm/Term49/tree/0.4.1.8) builds on Todd Mortimer's Term48. Runtime components keep their licenses in native/NOTICE and native/LICENSE. Independent project, unaffiliated with BlackBerry or Anthropic.
+Adapted by [Kaiser9820](https://github.com/Kaiser9820) from [ClaudeBerry](https://github.com/0xProbabillity/claudeberry) by 0xProbabillity, [berryssh](https://github.com/cobanov/berryssh) by Mert Cobanov and BBSSH by Marc Paradise. The upstream archive contains the full source and notices. GPL-2.0-or-later. Independent project, unaffiliated with Anthropic or BlackBerry.
+
+The original 0.1 [Term49 launcher](claudeberry.sh) and [legacy builder](build.py) remain available for the earlier SSH-only workflow.
