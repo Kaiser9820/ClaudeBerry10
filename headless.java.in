@@ -1,0 +1,126 @@
+// FILE Canvas.java
+public abstract class Canvas extends Displayable {
+    public int getGameAction(int key){return key==-15?8:key<0?-key:0;}
+    protected void keyPressed(int code){}
+    protected abstract void paint(Graphics g);
+    protected void pointerPressed(int x,int y){}
+    protected void pointerReleased(int x,int y){}
+    public int getWidth(){return 720;}
+    public int getHeight(){return 720;}
+    public void repaint(){}
+    public void repaint(int x,int y,int w,int h){}
+    public void setFullScreenMode(boolean b){}
+}
+// FILE Font.java
+public class Font {
+    java.awt.Font f;
+    public static Font getFont(int face,int style,int size){
+        Font a=new Font();a.f=new java.awt.Font("Liberation Sans",style,size);return a;
+    }
+    public int getHeight(){return f.getSize()==30?39:26;}
+    public int stringWidth(String s){return (int)Math.round(f.getStringBounds(s,new java.awt.font.FontRenderContext(null,true,true)).getWidth());}
+}
+// FILE Image.java
+import java.awt.image.BufferedImage;
+import java.io.*;
+public class Image {
+    BufferedImage b;
+    public static Image createImage(int w,int h){Image i=new Image();i.b=new BufferedImage(w,h,1);return i;}
+    public static Image createImage(InputStream in)throws IOException{Image i=new Image();i.b=javax.imageio.ImageIO.read(in);return i;}
+    public int getWidth(){return b.getWidth();}
+    public int getHeight(){return b.getHeight();}
+    public Graphics getGraphics(){return new Graphics(b);}
+    public void getRGB(int[] a,int start,int stride,int x,int y,int w,int h){b.getRGB(x,y,w,h,a,start,stride);}
+}
+// FILE Graphics.java
+import java.awt.*;
+import java.awt.image.BufferedImage;
+public class Graphics {
+    Graphics2D g;
+    BufferedImage b;
+    Graphics(BufferedImage image){
+        b=image;g=image.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+    }
+    public void setColor(int rgb){g.setColor(new Color(rgb));}
+    public void setFont(Font f){g.setFont(f.f);}
+    public void setClip(int x,int y,int w,int h){g.setClip(x,y,w,h);}
+    public void fillRect(int x,int y,int w,int h){g.fillRect(x,y,w,h);}
+    public void drawRect(int x,int y,int w,int h){g.drawRect(x,y,w,h);}
+    public void drawLine(int x,int y,int a,int b){g.drawLine(x,y,a,b);}
+    public void fillTriangle(int x,int y,int a,int b,int u,int v){g.fillPolygon(new int[]{x,a,u},new int[]{y,b,v},3);}
+    public void drawString(String s,int x,int y,int flags){
+        if((flags&1)!=0)x-=g.getFontMetrics().stringWidth(s)/2;
+        g.drawString(s,x,y+g.getFontMetrics().getAscent());
+    }
+    public void drawImage(Image im,int x,int y,int flags){g.drawImage(im.b,x,y,null);}
+    public void drawRGB(int[] a,int start,int stride,int x,int y,int w,int h,boolean alpha){
+        BufferedImage glyph=new BufferedImage(w,h,1);glyph.setRGB(0,0,w,h,a,start,stride);g.drawImage(glyph,x,y,null);
+    }
+}
+// FILE Preview.java
+import berryssh.device.*;
+import berryssh.terminal.*;
+import java.io.*;
+public class Preview {
+    static void render(Canvas c,String name)throws Exception{
+        Image im=Image.createImage(720,720);
+        c.paint(im.getGraphics());
+        javax.imageio.ImageIO.write(im.b,"png",new File(name+".png"));
+    }
+    static void tap(Canvas c,int x,int y){c.pointerPressed(x,y);c.pointerReleased(x,y);}
+    public static void main(String[] args)throws Exception{
+        final int[] hit={-1};
+        ListScreen list=new ListScreen("ClaudeBerry",i->hit[0]=i);
+        list.setBanner("v0.12.2  ·  BlackBerry Classic Q20","@Kaiser9820");
+        list.setHint("Move to choose  ·  Click to open  ·  Menu for options");
+        list.setRows(new String[]{"Pair laptop","New connection..."},new String[]{"Find a laptop on this Wi-Fi network","add a server"});
+        render(list,"home");
+        tap(list,50,148);
+        if(hit[0]!=0)throw new AssertionError("Home selection");
+        ((Canvas)list).keyPressed(-6);((Canvas)list).keyPressed(13);
+        if(hit[0]!=1)throw new AssertionError("Down + center");
+        ((Canvas)list).keyPressed(-1);((Canvas)list).keyPressed(13);
+        if(hit[0]!=0)throw new AssertionError("Up + center");
+        render(new AboutScreen("v0.12.2","@Kaiser9820","",()->{}),"about");
+        ListScreen settings=new ListScreen("Settings",i->{});
+        settings.setHint("Click a row to change it");
+        Settings def=Settings.defaults();
+        settings.setRows(new String[]{"Theme","Text colour","Background","Font size","Terminal type",
+            "Smooth scroll","Key bar","Session","Voice language","Server address"},
+            new String[]{Theme.ALL[0].name(),Settings.TEXT_NAMES[0],Settings.BACKGROUND_NAMES[0],
+            "Per connection",def.terminalType(),"On","On","tmux (reconnects to the same one)",
+            Settings.voiceName(def.voiceLanguage(Settings.VOICE_LANGUAGES)),def.showAddress()?"Shown":"Hidden, name only"});
+        render(settings,"settings");
+        TerminalCanvas term=new TerminalCanvas(BitmapFont.load("/fonts/mono8x14.png",8,14),Theme.CLAUDE);
+        term.setKeyBar(true);
+        final ByteArrayOutputStream sent=new ByteArrayOutputStream();
+        VT320 vt=new VT320(term.columns(),term.rows()){
+            public void sendData(byte[] data,int pos,int n){sent.write(data,pos,n);}
+            public void resize(){}
+            public void beep(){}
+        };
+        term.attach(vt,new Keyboard(vt));
+        term.setStatus("Link  ·  Claude Code  ·  90x48");
+        term.setBadge("@Kaiser9820");
+        vt.putString("\033[38;2;217;119;87m✻ Claude Code\033[0m\r\n\r\n❯ Check the Q20 build and run the tests.\r\n\r\n\033[32m●\033[0m Read 2 files\r\n\r\n● I'll run the local bridge tests.\r\n\r\n\033[38;2;217;119;87m──────────────────────────────────────────────────────────────────────────────────────────\033[0m\r\n Bash command\r\n\r\n    python3 test_bridge.py\r\n    Test the pairing and terminal connection\r\n\r\n Do you want to proceed?\r\n \033[38;2;217;119;87m❯ 1. Yes\033[0m\r\n   2. No\r\n\r\n \033[2m↑ ↓ to navigate · Enter to confirm · Esc to cancel\033[0m");
+        render(term,"terminal");
+        tap(term,35,705);
+        if(sent.size()!=1||sent.toByteArray()[0]!=27)throw new AssertionError("Esc");
+        Canvas pad=term;
+        sent.reset();
+        for(int code:new int[]{-1,-6,-2,-5,13})pad.keyPressed(code);
+        if(!sent.toString("ASCII").equals("\033[A\033[B\033[D\033[C\r"))
+            throw new AssertionError("D-pad output "+java.util.Arrays.toString(sent.toByteArray()));
+        tap(term,685,705);
+        if(!term.panelOpen())throw new AssertionError("Quick panel");
+        render(term,"panel");
+        for(int i=0;i<3;i++)pad.keyPressed(-6);
+        pad.keyPressed(-15);
+        if(!term.panelOpen())throw new AssertionError("Panel focus");
+        System.out.println("D-pad: list, VT arrows, Enter, panel and center passed");
+        render(term,"symbols");
+        System.out.println("Q20 preview passed: home selection, Esc, panel. Grid "+term.columns()+" x "+term.rows());
+    }
+}

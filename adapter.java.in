@@ -1,0 +1,345 @@
+// FILE lcdui/Font.java
+import android.graphics.*;
+public class Font {
+    public static final int FACE_PROPORTIONAL=0, STYLE_BOLD=1, STYLE_PLAIN=0, SIZE_SMALL=21, SIZE_LARGE=30;
+    final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    public static Font getFont(int face,int style,int size){
+        Font f=new Font();
+        f.paint.setTypeface(Typeface.create("sans-serif",style));
+        f.paint.setTextSize(size);
+        return f;
+    }
+    public int getHeight(){return paint.getTextSize()==30?39:26;}
+    public int stringWidth(String s){return Math.round(paint.measureText(s));}
+}
+// FILE lcdui/Image.java
+import android.graphics.*;
+import java.io.*;
+public class Image {
+    final Bitmap bitmap;
+    Image(Bitmap b){bitmap=b;}
+    public static Image createImage(int w,int h){return new Image(Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888));}
+    public static Image createImage(InputStream in)throws IOException{
+        BitmapFactory.Options opts=new BitmapFactory.Options();
+        opts.inScaled=false;
+        opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
+        Bitmap b=BitmapFactory.decodeStream(in,null,opts);
+        if(b==null)throw new IOException("Invalid atlas");
+        return new Image(b);
+    }
+    public int getWidth(){return bitmap.getWidth();}
+    public int getHeight(){return bitmap.getHeight();}
+    public void getRGB(int[] a,int start,int stride,int x,int y,int w,int h){bitmap.getPixels(a,start,stride,x,y,w,h);}
+    public Graphics getGraphics(){return new Graphics(new android.graphics.Canvas(bitmap));}
+}
+// FILE lcdui/Graphics.java
+import android.graphics.*;
+public class Graphics {
+    public static final int TOP=16,LEFT=4,HCENTER=1;
+    final android.graphics.Canvas c;
+    final Paint p=new Paint();
+    Font font=Font.getFont(0,0,21);
+    Graphics(android.graphics.Canvas canvas){c=canvas;c.save();}
+    public void setColor(int rgb){p.setColor(rgb|0xff000000);}
+    public void setFont(Font f){font=f;}
+    public void setClip(int x,int y,int w,int h){c.restore();c.save();c.clipRect(x,y,x+w,y+h);}
+    public void fillRect(int x,int y,int w,int h){c.drawRect(x,y,x+w,y+h,p);}
+    public void drawRect(int x,int y,int w,int h){
+        fillRect(x,y,w+1,1);fillRect(x,y+h,w+1,1);fillRect(x,y,1,h+1);fillRect(x+w,y,1,h+1);
+    }
+    public void drawLine(int x,int y,int a,int b){c.drawLine(x,y,a,b,p);c.drawPoint(a,b,p);}
+    public void fillTriangle(int x,int y,int a,int b,int u,int v){
+        Path path=new Path();path.moveTo(x,y);path.lineTo(a,b);path.lineTo(u,v);path.close();c.drawPath(path,p);
+    }
+    public void drawString(String s,int x,int y,int flags){
+        Paint text=font.paint;text.setColor(p.getColor());
+        if((flags&HCENTER)!=0)x-=font.stringWidth(s)/2;
+        c.drawText(s,x,y-text.ascent(),text);
+    }
+    public void drawImage(Image im,int x,int y,int flags){c.drawBitmap(im.bitmap,x,y,null);}
+    public void drawRGB(int[] a,int start,int stride,int x,int y,int w,int h,boolean alpha){
+        c.drawBitmap(a,start,stride,x,y,w,h,alpha,null);
+    }
+}
+// FILE lcdui/Command.java
+public class Command {
+    public static final int ITEM=1,SCREEN=2,EXIT=3,OK=4,BACK=5,CANCEL=6,STOP=7;
+    public final String name;
+    public final int kind,priority;
+    public Command(String s,int k,int n){name=s;kind=k;priority=n;}
+}
+// FILE lcdui/CommandListener.java
+public interface CommandListener {void commandAction(Command cmd, Displayable d);}
+// FILE lcdui/Displayable.java
+import java.util.ArrayList;
+public class Displayable {
+    public final ArrayList<Command> cmds=new ArrayList<Command>();
+    public CommandListener listener;
+    public void setCommandListener(CommandListener l){listener=l;}
+    public void addCommand(Command cmd){cmds.add(cmd);}
+    public void fire(Command cmd){if(listener!=null)listener.commandAction(cmd,this);}
+}
+// FILE lcdui/Canvas.java
+import android.view.*;
+public abstract class Canvas extends Displayable {
+    public static final int UP=1,DOWN=6,LEFT=2,RIGHT=5,FIRE=8;
+    volatile View view;
+    protected abstract void paint(Graphics g);
+    protected void keyPressed(int key){}
+    protected void keyRepeated(int key){keyPressed(key);}
+    protected void pointerPressed(int x,int y){}
+    protected void pointerReleased(int x,int y){}
+    protected void pointerDragged(int x,int y){}
+    protected void showNotify(){}
+    protected void sizeChanged(int w,int h){}
+    public int getWidth(){return view==null||view.getWidth()==0?720:view.getWidth();}
+    public int getHeight(){return view==null||view.getHeight()==0?720:view.getHeight();}
+    public void setFullScreenMode(boolean on){repaint();}
+    public int getGameAction(int key){return key==-15?FIRE:key<0?-key:0;}
+    public void repaint(){View v=view;if(v!=null)v.postInvalidate();}
+    public void repaint(int x,int y,int w,int h){repaint();}
+}
+// FILE lcdui/Form.java
+public class Form extends Displayable {
+    final String title;
+    String body="";
+    public Form(String s){title=s;}
+    public int append(String s){body+=s;return 0;}
+}
+// FILE lcdui/Alert.java
+public class Alert extends Form {
+    public static final int FOREVER=-1;
+    public Alert(String title,String message,Image image,AlertType type){super(title);append(message);}
+    public void setTimeout(int t){}
+}
+// FILE lcdui/AlertType.java
+public class AlertType {public static final AlertType INFO=new AlertType(),WARNING=new AlertType(),ERROR=new AlertType();}
+// FILE lcdui/TextField.java
+public class TextField {public static final int ANY=0,EMAILADDR=1,NUMERIC=2,URL=4,PASSWORD=8,NON_PREDICTIVE=16;}
+// FILE lcdui/TextBox.java
+import android.widget.EditText;
+public class TextBox extends Form {
+    final int max,flags;
+    EditText field;
+    public TextBox(String title,String s,int n,int f){super(title);body=s;max=n;flags=f;}
+    public String getString(){return field==null?body:field.getText().toString();}
+}
+// FILE midlet/MIDlet.java
+import android.app.Activity;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import javax.microedition.lcdui.Display;
+public abstract class MIDlet extends Activity {
+    public Display displayBridge;
+    protected abstract void startApp();
+    protected abstract void pauseApp();
+    protected abstract void destroyApp(boolean unconditional);
+    public String getAppProperty(String key){return "MIDlet-Version".equals(key)?"0.12.2":null;}
+    public void notifyDestroyed(){finish();}
+    public void onCreate(Bundle b){
+        super.onCreate(b);
+        displayBridge=new Display(this);
+        javax.microedition.rms.RecordStore.init(getApplicationContext());
+        startApp();
+    }
+    private float dx,dy;
+    public boolean onTrackballEvent(android.view.MotionEvent e){
+        if(e.getAction()==android.view.MotionEvent.ACTION_DOWN){
+            dx=dy=0;
+            return displayBridge.key(23,new KeyEvent(0,23));
+        }
+        if(e.getAction()==android.view.MotionEvent.ACTION_MOVE){
+            dx+=e.getX();dy+=e.getY();
+            if(Math.max(Math.abs(dx),Math.abs(dy))>=0.5f){
+                int k=Math.abs(dx)>Math.abs(dy)?(dx<0?21:22):(dy<0?19:20);
+                dx=dy=0;
+                return displayBridge.key(k,new KeyEvent(0,k));
+            }
+        }
+        return true;
+    }
+    public boolean onKeyDown(int key,KeyEvent e){
+        if(key==KeyEvent.KEYCODE_MENU){displayBridge.menu();return true;}
+        if(key==KeyEvent.KEYCODE_BACK){displayBridge.back();return true;}
+        return displayBridge.key(key,e)||super.onKeyDown(key,e);
+    }
+    protected void onPause(){pauseApp();super.onPause();}
+    protected void onDestroy(){displayBridge.closed=true;destroyApp(true);super.onDestroy();}
+}
+// FILE lcdui/Display.java
+import android.app.*;
+import android.content.*;
+import android.view.*;
+import android.widget.*;
+import android.text.*;
+import javax.microedition.midlet.MIDlet;
+public class Display {
+    final MIDlet host;
+    Displayable current;
+    public volatile boolean closed;
+    Dialog dialog;
+    public Display(MIDlet m){host=m;}
+    public static Display getDisplay(MIDlet m){return m.displayBridge;}
+    public void setCurrent(Displayable d){show(d,null);}
+    public void setCurrent(Alert d,Displayable next){show(d,next);}
+    private void show(final Displayable d,final Displayable next){
+        host.runOnUiThread(new Runnable(){public void run(){
+            if(closed||host.isFinishing())return;
+            if(dialog!=null){dialog.dismiss();dialog=null;}
+            if(current instanceof Canvas)((Canvas)current).view=null;
+            current=d;
+            if(d instanceof Canvas){
+                final Canvas screen=(Canvas)d;
+                screen.view=new View(host){
+                    protected void onDraw(android.graphics.Canvas c){
+                        int depth=c.getSaveCount();
+                        try{screen.paint(new Graphics(c));}finally{c.restoreToCount(depth);}
+                    }
+                    protected void onSizeChanged(int w,int h,int oldW,int oldH){
+                        if(w>0&&h>0){screen.sizeChanged(w,h);screen.showNotify();}
+                    }
+                    boolean footer;
+                    public boolean onTouchEvent(MotionEvent e){
+                        int x=(int)e.getX(),y=(int)e.getY();
+                        switch(e.getAction()){
+                            case 0:
+                                footer=screen instanceof berryssh.device.ListScreen && y>=getHeight()-32;
+                                if(!footer)screen.pointerPressed(x,y);break;
+                            case 2:if(!footer)screen.pointerDragged(x,y);break;
+                            case 1:if(footer)menu();else screen.pointerReleased(x,y);break;
+                        }
+                        return true;
+                    }
+                };
+                host.setContentView(screen.view);
+            }else{
+                Form f=(Form)d;
+                AlertDialog.Builder b=new AlertDialog.Builder(host).setTitle(f.title).setCancelable(false);
+                if(f instanceof TextBox){
+                    TextBox box=(TextBox)f;
+                    EditText input=new EditText(host);box.field=input;
+                    input.setInputType((box.flags&TextField.PASSWORD)!=0?129:
+                            (box.flags&TextField.NUMERIC)!=0?2:InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                    input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(box.max)});
+                    input.setText(box.body);input.setSelection(input.length());b.setView(input);
+                }else b.setMessage(f.body);
+                if(next!=null)b.setPositiveButton("OK",new DialogInterface.OnClickListener(){
+                    public void onClick(DialogInterface di,int i){setCurrent(next);}
+                });
+                for(final Command cmd:d.cmds){
+                    DialogInterface.OnClickListener l=new DialogInterface.OnClickListener(){
+                        public void onClick(DialogInterface di,int i){d.fire(cmd);}
+                    };
+                    if(cmd.kind==Command.OK)b.setPositiveButton(cmd.name,l);else b.setNegativeButton(cmd.name,l);
+                }
+                dialog=b.show();
+            }
+        }});
+    }
+    public void menu(){
+        final Displayable d=current;
+        if(d==null||d.cmds.isEmpty()||!(d instanceof Canvas))return;
+        String[] names=new String[d.cmds.size()];
+        for(int i=0;i<names.length;i++)names[i]=d.cmds.get(i).name;
+        dialog=new AlertDialog.Builder(host).setItems(names,new DialogInterface.OnClickListener(){
+            public void onClick(DialogInterface di,int i){d.fire(d.cmds.get(i));}
+        }).show();
+    }
+    public void back(){
+        if(current==null)return;
+        for(Command cmd:current.cmds)if(cmd.kind==Command.BACK||cmd.kind==Command.CANCEL){current.fire(cmd);return;}
+        if(current.cmds.isEmpty())key(KeyEvent.KEYCODE_ENTER,new KeyEvent(0,KeyEvent.KEYCODE_ENTER));
+        else menu();
+    }
+    public boolean key(int k,KeyEvent e){
+        if(!(current instanceof Canvas))return false;
+        int code;
+        switch(k){
+            case 19:code=-Canvas.UP;break;
+            case 20:code=-Canvas.DOWN;break;
+            case 21:code=-Canvas.LEFT;break;
+            case 22:code=-Canvas.RIGHT;break;
+            case 23:case 66:case 160:case 96:
+                if(e.getRepeatCount()!=0)return true;
+                code=current instanceof berryssh.device.TerminalCanvas &&
+                    ((berryssh.device.TerminalCanvas)current).panelOpen()?-15:13;
+                break;
+            case 67:code=8;break;
+            case 61:code=9;break;
+            case 111:code=27;break;
+            default:code=e.getUnicodeChar();if(code==0)return false;
+        }
+        Canvas c=(Canvas)current;
+        if(e.getRepeatCount()==0)c.keyPressed(code);else c.keyRepeated(code);
+        return true;
+    }
+}
+// FILE io/Connector.java
+import java.net.*;
+import java.io.*;
+public class Connector {
+    public static final int READ_WRITE=3;
+    public static SocketConnection open(String url,int mode)throws IOException{
+        String dest=url.substring(9).split(";",2)[0];
+        int i=dest.lastIndexOf(':');
+        Socket s=new Socket();
+        try{
+            s.connect(new InetSocketAddress(dest.substring(0,i),Integer.parseInt(dest.substring(i+1))),15000);
+            s.setTcpNoDelay(true);
+            return new SocketConnection(s);
+        }catch(IOException ex){s.close();throw ex;}
+    }
+}
+// FILE io/SocketConnection.java
+import java.net.Socket;
+import java.io.*;
+public class SocketConnection {
+    final Socket s;
+    SocketConnection(Socket socket){s=socket;}
+    public InputStream openInputStream()throws IOException{return s.getInputStream();}
+    public OutputStream openOutputStream()throws IOException{return s.getOutputStream();}
+    public void close()throws IOException{s.close();}
+}
+// FILE rms/RecordStoreException.java
+public class RecordStoreException extends Exception {
+    public RecordStoreException(String s){super(s);}
+}
+// FILE rms/RecordStore.java
+import android.content.*;
+import android.util.Base64;
+public class RecordStore {
+    private static Context app;
+    final SharedPreferences prefs;
+    public static void init(Context c){app=c;}
+    private RecordStore(String name){prefs=app.getSharedPreferences(name,0);}
+    public static RecordStore openRecordStore(String name,boolean create)throws RecordStoreException{return new RecordStore(name);}
+    public void closeRecordStore()throws RecordStoreException{}
+    public int getNumRecords(){return prefs.getAll().size()-(prefs.contains("last")?1:0);}
+    public int addRecord(byte[] b,int offset,int len)throws RecordStoreException{
+        synchronized(RecordStore.class){
+            int id=prefs.getInt("last",0)+1;
+            if(!prefs.edit().putInt("last",id).putString(""+id,Base64.encodeToString(b,offset,len,Base64.NO_WRAP)).commit())
+                throw new RecordStoreException("Cannot save record");
+            return id;
+        }
+    }
+    public byte[] getRecord(int id)throws RecordStoreException{
+        String s=prefs.getString(""+id,null);
+        if(s==null)throw new RecordStoreException("Missing record");
+        return Base64.decode(s,0);
+    }
+    public void deleteRecord(int id)throws RecordStoreException{
+        if(!prefs.edit().remove(""+id).commit())throw new RecordStoreException("Cannot delete record");
+    }
+    public RecordEnumeration enumerateRecords(Object f,Object s,boolean live){return new RecordEnumeration(this);}
+}
+// FILE rms/RecordEnumeration.java
+import java.util.TreeSet;
+public class RecordEnumeration {
+    final RecordStore store;
+    final TreeSet<Integer> ids=new TreeSet<Integer>();
+    RecordEnumeration(RecordStore r){store=r;for(String key:r.prefs.getAll().keySet())if(!key.equals("last"))ids.add(Integer.parseInt(key));}
+    public boolean hasNextElement(){return !ids.isEmpty();}
+    public int nextRecordId(){return ids.pollFirst();}
+    public byte[] nextRecord()throws RecordStoreException{return store.getRecord(nextRecordId());}
+}

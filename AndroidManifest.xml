@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.kaiser9820.claudeberry10" android:versionCode="3" android:versionName="0.3.0">
+ <uses-sdk android:minSdkVersion="16" android:targetSdkVersion="18"/>
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+ <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+ <supports-screens android:anyDensity="true" android:smallScreens="true" android:normalScreens="true" android:largeScreens="true"/>
+ <application android:allowBackup="false" android:hardwareAccelerated="false" android:icon="@drawable/icon" android:label="ClaudeBerry10" android:theme="@android:style/Theme.Holo.NoActionBar.Fullscreen">
+  <activity android:name="berryssh.device.BerrysshMIDlet" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|keyboard|keyboardHidden" android:windowSoftInputMode="stateAlwaysHidden" android:launchMode="singleTask" android:exported="true">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+  </activity>
+ </application>
+</manifest>
