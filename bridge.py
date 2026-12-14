@@ -24,6 +24,7 @@ import time
 
 ROOT = Path.home()/'.local/share/claudeberry-link'
 PORT = 42720
+PHONE=[None]
 TMUX = ['tmux','-L','claudeberry-link','-f','/dev/null']
 SESSION = 'pocket'
 PRIVATE = [ipaddress.ip_network(s) for s in ('10.0.0.0/8','192.168.0.0/16','172.16.0.0/12','100.64.0.0/10','127.0.0.0/8')]
@@ -61,7 +62,7 @@ def certificate():
 def confirm(code):
     print('\nCheck these four groups on the Q20:',code,flush=True)
     print('Type yes only if every group matches. Waiting up to 60 seconds.',flush=True)
-    return bool(select.select([sys.stdin],[],[],60)[0]) and input().strip()=='yes'
+    return bool(select.select([sys.stdin],[],[],60)[0]) and input().strip().lower() in ('y','yes')
 
 def enroll(s,pin,approve=confirm):
     # The phone commits to a random secret before receiving the laptop nonce.
@@ -143,6 +144,7 @@ def stream(s,grid,secret):
 
 def discovery(host,pin,pairing,done):
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp:
+        udp.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         udp.bind((host,PORT));udp.settimeout(1)
         while not done.is_set():
             try: msg,addr=udp.recvfrom(128)
@@ -162,9 +164,9 @@ def serve(host,pairing):
         if not pairing:start_session()
         with socket.create_server((host,PORT)) as listener:
             listener.settimeout(1)
-            threading.Thread(target=discovery,args=(host,pin,pairing,done),daemon=True).start()
+            disc=threading.Thread(target=discovery,args=(host,pin,pairing,done),daemon=True);disc.start()
             print('Open Pair laptop on your Q20 within two minutes.' if pairing else 'Waiting for the paired Q20.',flush=True)
-            print('Manual address:',host if host!='0.0.0.0' else sp.getoutput('hostname -I'),flush=True)
+            print('Manual address:',host if host!='0.0.0.0' else (', '.join(lan_addresses()) or sp.getoutput('hostname -I')),flush=True)
             end=time.monotonic()+120
             try:
                 while (time.monotonic()<end if pairing else (ROOT/'phone').exists()):
@@ -181,7 +183,7 @@ def serve(host,pairing):
                                 mode=read(s,4)
                                 if pairing and mode==b'CB3P':
                                     s.settimeout(75)
-                                    if enroll(s,pin):return True
+                                    if enroll(s,pin):PHONE[0]=addr[0];return True
                                     print('Pairing declined.')
                                 elif not pairing and mode==b'CB3L':
                                     secret=(ROOT/'phone').read_bytes()
@@ -190,7 +192,7 @@ def serve(host,pairing):
                                     stream(s,grid,secret)
                         except (OSError,ValueError,EOFError,sp.SubprocessError) as e:
                             print('Connection closed:',type(e).__name__,flush=True)
-            finally:done.set()
+            finally:done.set();disc.join(3)
     return False
 
 def install():
@@ -205,9 +207,59 @@ def install():
     sp.run(['systemctl','--user','daemon-reload'],check=True)
     sp.run(['systemctl','--user','enable','--now',unit.name],check=True)
 
+def lan_addresses():
+    found=[]
+    for line in sp.getoutput('ip -4 -o addr show scope global').splitlines():
+        parts=line.split()
+        if len(parts)>3:
+            ip=parts[3].split('/')[0]
+            if local(ip):found.append(ip)
+    return found
+
+def missing_tools():
+    need={'tmux':'tmux','claude':'Claude Code, signed in','openssl':'openssl','setsid':'util-linux'}
+    gaps=[name+' ('+why+')' for name,why in need.items() if not shutil.which(name)]
+    if sys.version_info<(3,10):gaps.append('Python 3.10 or newer')
+    return gaps
+
+def pair(args,easy):
+    gaps=missing_tools()
+    if gaps:raise SystemExit('Install these first: '+', '.join(gaps)+'.')
+    if easy:
+        found=lan_addresses()
+        print('ClaudeBerry Link setup')
+        print('  1. Put the Classic on the same Wi-Fi as this laptop'+(' ('+', '.join(found)+')' if found else '')+'.')
+        print('  2. On the Classic, open ClaudeBerry10 and choose Pair laptop.')
+        print('  3. Compare the four groups of characters, tap Match, then type yes here.')
+        print('Working folder for Claude Code:',os.getcwd(),flush=True)
+    if not serve(args.bind,True):raise SystemExit('Pairing timed out.')
+    save('project',json.dumps({'cwd':os.getcwd(),'claude':shutil.which('claude')}).encode())
+    print('Linked. Run bridge.py attach in another terminal to view this session.')
+    if shutil.which('ufw') and PHONE[0]:
+        print('If the phone cannot connect later, allow it through the firewall:')
+        print('  sudo ufw allow from %s to any port %d'%(PHONE[0],PORT))
+    if args.bind=='0.0.0.0' and shutil.which('systemctl') and sys.stdin.isatty():
+        if easy:
+            print('\nConnect automatically? The bridge starts when you log in, so opening the app')
+            print('on the Classic reaches Claude Code in',os.getcwd()+'. Turn it off any time with: bridge.py uninstall')
+            ask='Start automatically at login [Y/n] '
+        else:
+            print('Start Link and Claude Code automatically at Linux login in this project?')
+            ask='Install the user service [y/N] '
+        answer=input(ask).strip().lower()
+        if answer in (('','y','yes') if easy else ('y','yes')):
+            try:
+                install()
+                print('User service enabled. Run bridge.py attach to join.')
+                return
+            except sp.CalledProcessError:
+                print('Could not start the service. Using the foreground bridge.')
+    print('Running in this terminal. Ctrl+C stops the foreground bridge.')
+    serve(args.bind,False)
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['pair','serve','attach','install','revoke','status','uninstall'])
+    parser.add_argument('action',nargs='?',default='setup',choices=['setup','pair','serve','attach','install','revoke','status','uninstall'])
     parser.add_argument('--bind',default='0.0.0.0')
     args=parser.parse_args()
     os.umask(0o077)
@@ -226,23 +278,7 @@ def main():
     elif args.action=='install':install()
     elif args.action=='attach':attach()
     elif args.action=='serve':serve(args.bind,False)
-    else:
-        if not shutil.which('tmux') or not shutil.which('claude'):raise SystemExit('Install tmux and Claude Code first.')
-        if serve(args.bind,True):
-            save('project',json.dumps({'cwd':os.getcwd(),'claude':shutil.which('claude')}).encode())
-            print('Linked. Run bridge.py attach in another terminal to view this session.')
-            if args.bind=='0.0.0.0' and shutil.which('systemctl') and sys.stdin.isatty():
-                print('Start Link and Claude Code automatically at Linux login in this project?')
-                if input('Install the user service [y/N] ').strip().lower() in ('y','yes'):
-                    try:
-                        install()
-                        print('User service enabled. Run bridge.py attach to join.')
-                        return
-                    except sp.CalledProcessError:
-                        print('Could not start the service. Using the foreground bridge.')
-            print('Running in this terminal. Ctrl+C stops the foreground bridge.')
-            serve(args.bind,False)
-        else:raise SystemExit('Pairing timed out.')
+    else:pair(args,args.action=='setup')
 if __name__=='__main__':
     try:main()
     except KeyboardInterrupt:pass
