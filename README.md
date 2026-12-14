@@ -21,17 +21,18 @@ Open the app and continue a coding session from your pocket. Claude runs on the 
 3. Put both devices on the same trusted Wi-Fi. In a laptop terminal, open the folder you want Claude to work in and run
 
    ```sh
-   python3 ~/Downloads/bridge.py pair
+   python3 ~/Downloads/bridge.py
    ```
 
-4. Choose **Pair laptop** on the Classic. Compare all four groups of characters. If they match, select **Match** on the phone and type **yes** on the laptop. Choose whether to start the bridge and Claude at login. With no service installed, leave that terminal running.
+4. Choose **Pair laptop** on the Classic. Compare all four groups of characters. If they match, select **Match** on the phone and type **yes** on the laptop. Answer **Y** to start the bridge at boot. From then on, both devices connect by themselves: turn the laptop on, open the app on the phone.
 5. In another laptop terminal, join the same live session with
 
    ```sh
    python3 ~/Downloads/bridge.py attach
    ```
 
-Open the app again to reconnect. If discovery fails, use **Menu → Link by address**. To restart the foreground bridge later, use `python3 ~/Downloads/bridge.py serve`.
+If something does not connect, run `python3 ~/Downloads/bridge.py doctor`. It names what to fix, including the one firewall command (`sudo ufw allow from <your Wi-Fi network> to any port 42720`).
+Open the app to reconnect. If discovery fails, use **Menu → Link by address**. To restart the foreground bridge later, use `python3 ~/Downloads/bridge.py serve`.
 
 ## Use the trackpad
 

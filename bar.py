@@ -8,7 +8,7 @@ def encode(b):
     return urlsafe_b64encode(b).decode().rstrip('=')
 
 app = 'io.github.kaiser9820.claudeberry10'
-version = '0.3.1.1'
+version = '0.3.3.1'
 vid = 'test' + encode(version.encode().ljust(17))
 uid = 'testDev_ClaudeQ20' + sha256(app.encode()).hexdigest()[:10]
 author = 'gYA' + encode(sha256(b'Kaiser9820').digest()[:18])

@@ -200,27 +200,74 @@ def install():
     unit=Path.home()/'.config/systemd/user/claudeberry-link.service'
     unit.parent.mkdir(parents=True,exist_ok=True)
     save('bridge.py',Path(__file__).read_bytes())
-    unit.write_text('[Unit]\nDescription=ClaudeBerry Link\nAfter=network.target\n'
+    unit.write_text('[Unit]\nDescription=ClaudeBerry Link\nWants=network-online.target\nAfter=network-online.target\n'
                     '[Service]\nExecStart=/usr/bin/python3 "%h/.local/share/claudeberry-link/bridge.py" serve\n'
-                    'Restart=on-failure\nRestartSec=8\nUMask=0077\n'
+                    'Restart=always\nRestartSec=5\nUMask=0077\n'
                     '[Install]\nWantedBy=default.target\n')
     sp.run(['systemctl','--user','daemon-reload'],check=True)
     sp.run(['systemctl','--user','enable','--now',unit.name],check=True)
+    # Keep it running from boot, before anyone logs in. Harmless if the system refuses.
+    sp.run(['loginctl','enable-linger',os.environ.get('USER','')],stderr=sp.DEVNULL,stdout=sp.DEVNULL)
 
-def lan_addresses():
+def lan_interfaces():
     found=[]
     for line in sp.getoutput('ip -4 -o addr show scope global').splitlines():
         parts=line.split()
         if len(parts)>3:
-            ip=parts[3].split('/')[0]
-            if local(ip):found.append(ip)
+            try:iface=ipaddress.ip_interface(parts[3])
+            except ValueError:continue
+            if local(str(iface.ip)):found.append(iface)
     return found
+
+def lan_addresses():
+    return [str(i.ip) for i in lan_interfaces()]
 
 def missing_tools():
     need={'tmux':'tmux','claude':'Claude Code, signed in','openssl':'openssl','setsid':'util-linux'}
     gaps=[name+' ('+why+')' for name,why in need.items() if not shutil.which(name)]
     if sys.version_info<(3,10):gaps.append('Python 3.10 or newer')
     return gaps
+
+def run_ok(*cmd):
+    try:return sp.run(list(cmd),capture_output=True,text=True,timeout=5)
+    except (OSError,sp.SubprocessError):return None
+
+def doctor():
+    bad=[0]
+    def line(ok,text,fix=''):
+        print(('  OK   ' if ok else '  FIX  ')+text)
+        if not ok:
+            bad[0]+=1
+            if fix:print('         '+fix)
+    print('ClaudeBerry Link check\n')
+    gaps=missing_tools()
+    line(not gaps,'Tools installed' if not gaps else 'Missing: '+', '.join(gaps),'Install them, then run this again.')
+    line((ROOT/'phone').exists(),'A phone is paired','Run: python3 bridge.py setup')
+    found=lan_addresses()
+    line(bool(found),'Laptop is on a private network ('+', '.join(found)+')' if found else 'Laptop has no private Wi-Fi/LAN address','Connect the laptop to the same Wi-Fi as the phone.')
+    active=run_ok('systemctl','--user','is-active','claudeberry-link.service')
+    on=bool(active and active.stdout.strip()=='active')
+    line(on,'Bridge service is running' if on else 'Bridge service is not running','Run: python3 bridge.py install')
+    enabled=run_ok('systemctl','--user','is-enabled','claudeberry-link.service')
+    line(bool(enabled and enabled.stdout.strip()=='enabled'),'Bridge starts at login','Run: python3 bridge.py install')
+    user=os.environ.get('USER','')
+    linger=run_ok('loginctl','show-user',user,'-p','Linger')
+    line(bool(linger and 'yes' in linger.stdout),'Bridge starts at boot, before login','Run: sudo loginctl enable-linger '+user)
+    tcp=run_ok('ss','-ltn')
+    udp=run_ok('ss','-lun')
+    line(bool(tcp and ':%d '%PORT in tcp.stdout),'Listening for the phone (TCP %d)'%PORT,'Start it: python3 bridge.py serve   (or install the service)')
+    line(bool(udp and ':%d '%PORT in udp.stdout),'Listening for discovery (UDP %d)'%PORT,'Start it: python3 bridge.py serve   (without --bind, so broadcasts reach it)')
+    if shutil.which('ufw'):
+        fw=run_ok('sudo','-n','ufw','status')
+        if fw and fw.returncode==0:
+            allowed=str(PORT) in fw.stdout
+            net=lan_interfaces()[0].network if lan_interfaces() else None
+            line(allowed,'Firewall allows port %d'%PORT,('Run: sudo ufw allow from %s to any port %d'%(net,PORT)) if net else '')
+        else:
+            print('  ??   Firewall (ufw) is installed; cannot read it without sudo.')
+            nets=[str(i.network) for i in lan_interfaces()]
+            print('         If the phone cannot connect, run: sudo ufw allow from %s to any port %d'%(nets[0] if nets else '<your Wi-Fi network>',PORT))
+    print('\nEverything looks good.' if not bad[0] else '\n%d thing(s) to fix.'%bad[0])
 
 def pair(args,easy):
     gaps=missing_tools()
@@ -259,14 +306,15 @@ def pair(args,easy):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',nargs='?',default='setup',choices=['setup','pair','serve','attach','install','revoke','status','uninstall'])
+    parser.add_argument('action',nargs='?',default='setup',choices=['setup','pair','serve','attach','install','revoke','status','uninstall','doctor'])
     parser.add_argument('--bind',default='0.0.0.0')
     args=parser.parse_args()
     os.umask(0o077)
     ROOT.mkdir(mode=0o700,parents=True,exist_ok=True)
     os.environ.pop('TMUX',None)
     os.environ.pop('TMUX_PANE',None)
-    if args.action=='status':
+    if args.action=='doctor':doctor()
+    elif args.action=='status':
         print('Paired' if (ROOT/'phone').exists() else 'Unpaired')
     elif args.action=='revoke':
         (ROOT/'phone').unlink(missing_ok=True)

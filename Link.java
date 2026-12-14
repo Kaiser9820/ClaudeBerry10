@@ -94,7 +94,7 @@ public final class Link {
         stop();
         final int id=generation;
         config=host.linkSettings();
-        font=prefs.getInt("font",config.fontSize()<0?3:config.fontSize());
+        font=prefs.getInt("font2",config.fontSize()<0?4:config.fontSize());
         waiting(paired()?"Connecting to laptop…":"Looking for a pairing request…");
         worker=new Thread(()->connect(id,forced),"ClaudeBerry-Link");
         worker.start();
@@ -136,7 +136,7 @@ public final class Link {
                     if(id!=generation)return;
                     if(cmd.kind==Command.ITEM)canvas.togglePanel();
                     if(cmd.kind==Command.STOP)leave();
-                    if(cmd.kind==Command.BACK)canvas.keyPressed(canvas.panelOpen()?8:27);
+                    if(cmd.kind==Command.BACK)canvas.keyPressed(canvas.panelOpen()?-8:27);
                 });
                 canvas.setListener(code->{
                     if(id!=generation)return;
@@ -144,7 +144,7 @@ public final class Link {
                         case Keys.ACTION_DISCONNECT:leave();break;
                         case Keys.ACTION_RECONNECT:start(null);break;
                         case Keys.ACTION_FONT_UP:case Keys.ACTION_FONT_DOWN:
-                            prefs.edit().putInt("font",Settings.stepFont(font,code==Keys.ACTION_FONT_UP?1:-1)).apply();
+                            prefs.edit().putInt("font2",Settings.stepFont(font,code==Keys.ACTION_FONT_UP?1:-1)).apply();
                             start(null);break;
                         case Keys.ACTION_VOICE:canvas.setStatus("Voice requires a manual SSH connection");break;
                     }

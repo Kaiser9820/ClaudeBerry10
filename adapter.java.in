@@ -1,7 +1,7 @@
 // FILE lcdui/Font.java
 import android.graphics.*;
 public class Font {
-    public static final int FACE_PROPORTIONAL=0, STYLE_BOLD=1, STYLE_PLAIN=0, SIZE_SMALL=28, SIZE_LARGE=40;
+    public static final int FACE_PROPORTIONAL=0, STYLE_BOLD=1, STYLE_PLAIN=0, SIZE_SMALL=40, SIZE_LARGE=56;
     final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     public static Font getFont(int face,int style,int size){
         Font f=new Font();
@@ -9,7 +9,7 @@ public class Font {
         f.paint.setTextSize(size);
         return f;
     }
-    public int getHeight(){return paint.getTextSize()>=SIZE_LARGE?52:36;}
+    public int getHeight(){return paint.getTextSize()>=SIZE_LARGE?72:52;}
     public int stringWidth(String s){return Math.round(paint.measureText(s));}
 }
 // FILE lcdui/Image.java
@@ -92,8 +92,9 @@ public abstract class Canvas extends Displayable {
     protected void pointerDragged(int x,int y){}
     protected void showNotify(){}
     protected void sizeChanged(int w,int h){}
-    public int getWidth(){return view==null||view.getWidth()==0?720:view.getWidth();}
-    public int getHeight(){return view==null||view.getHeight()==0?720:view.getHeight();}
+    public float zoom(){return this instanceof berryssh.device.TerminalCanvas?1.5f:1f;}
+    public int getWidth(){return Math.round((view==null||view.getWidth()==0?720:view.getWidth())/zoom());}
+    public int getHeight(){return Math.round((view==null||view.getHeight()==0?720:view.getHeight())/zoom());}
     public void setFullScreenMode(boolean on){repaint();}
     public int getGameAction(int key){return key==-15?FIRE:key<0?-key:0;}
     public void repaint(){View v=view;if(v!=null)v.postInvalidate();}
@@ -208,14 +209,14 @@ public class Display {
                 screen.view=new View(host){
                     protected void onDraw(android.graphics.Canvas c){
                         int depth=c.getSaveCount();
-                        try{screen.paint(new Graphics(c));}finally{c.restoreToCount(depth);}
+                        try{if(screen instanceof Canvas)c.scale(((Canvas)screen).zoom(),((Canvas)screen).zoom());screen.paint(new Graphics(c));}finally{c.restoreToCount(depth);}
                     }
                     protected void onSizeChanged(int w,int h,int oldW,int oldH){
-                        if(w>0&&h>0){screen.sizeChanged(w,h);screen.showNotify();}
+                        if(w>0&&h>0){screen.sizeChanged(screen.getWidth(),screen.getHeight());screen.showNotify();}
                     }
                     boolean footer;
                     public boolean onTouchEvent(MotionEvent e){
-                        int x=(int)e.getX(),y=(int)e.getY();
+                        float z=screen instanceof Canvas?((Canvas)screen).zoom():1f;int x=(int)(e.getX()/z),y=(int)(e.getY()/z);
                         switch(e.getAction()){
                             case 0:
                                 footer=screen instanceof berryssh.device.ListScreen && y>=getHeight()-32;

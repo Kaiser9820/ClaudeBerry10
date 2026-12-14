@@ -48,6 +48,20 @@ old='BackSpace[0] = BackSpace[1] = BackSpace[2] = BackSpace[3] = "\\b";'
 assert s.count(old)==1,'VT320 backspace line not found'
 s=s.replace(old,old.replace('"\\b"','"\\177"'))
 p.write_text(s)
+p=out/'berryssh/device/TerminalCanvas.java'
+s=p.read_text()
+old="if (keyCode == 8 || keyCode == 127 || keyCode == -8) {"
+assert s.count(old)==1,'panel backspace not found'
+s=s.replace(old,"""if (keyCode == 8 || keyCode == 127) {
+            // The real Backspace key deletes; only the Back command (-8) steps the panel.
+            closePanel();
+            if (keyboard != null) {
+                keyboard.keyPressed(keyCode, 0);
+            }
+            return;
+        }
+        if (keyCode == -8) {""")
+p.write_text(s)
 p=out/'berryssh/crypto/EntropyPool.java'
 
 s=p.read_text()
