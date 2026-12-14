@@ -1,7 +1,7 @@
 // FILE lcdui/Font.java
 import android.graphics.*;
 public class Font {
-    public static final int FACE_PROPORTIONAL=0, STYLE_BOLD=1, STYLE_PLAIN=0, SIZE_SMALL=21, SIZE_LARGE=30;
+    public static final int FACE_PROPORTIONAL=0, STYLE_BOLD=1, STYLE_PLAIN=0, SIZE_SMALL=28, SIZE_LARGE=40;
     final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     public static Font getFont(int face,int style,int size){
         Font f=new Font();
@@ -9,7 +9,7 @@ public class Font {
         f.paint.setTextSize(size);
         return f;
     }
-    public int getHeight(){return paint.getTextSize()==30?39:26;}
+    public int getHeight(){return paint.getTextSize()>=SIZE_LARGE?52:36;}
     public int stringWidth(String s){return Math.round(paint.measureText(s));}
 }
 // FILE lcdui/Image.java
@@ -38,7 +38,7 @@ public class Graphics {
     public static final int TOP=16,LEFT=4,HCENTER=1;
     final android.graphics.Canvas c;
     final Paint p=new Paint();
-    Font font=Font.getFont(0,0,21);
+    Font font=Font.getFont(0,0,Font.SIZE_SMALL);
     Graphics(android.graphics.Canvas canvas){c=canvas;c.save();}
     public void setColor(int rgb){p.setColor(rgb|0xff000000);}
     public void setFont(Font f){font=f;}
@@ -130,6 +130,7 @@ import android.os.Bundle;
 import android.view.KeyEvent;
 import javax.microedition.lcdui.Display;
 public abstract class MIDlet extends Activity {
+    public static boolean DEBUG_KEYS=false;
     public Display displayBridge;
     protected abstract void startApp();
     protected abstract void pauseApp();
@@ -159,6 +160,7 @@ public abstract class MIDlet extends Activity {
         return true;
     }
     public boolean onKeyDown(int key,KeyEvent e){
+        if(DEBUG_KEYS&&e.getUnicodeChar()<32)android.widget.Toast.makeText(this,"key "+key+" scan "+e.getScanCode()+" uni "+e.getUnicodeChar(),android.widget.Toast.LENGTH_SHORT).show();
         if(key==KeyEvent.KEYCODE_MENU){displayBridge.menu();return true;}
         if(key==KeyEvent.KEYCODE_BACK){displayBridge.back();return true;}
         return displayBridge.key(key,e)||super.onKeyDown(key,e);
@@ -179,6 +181,19 @@ public class Display {
     public volatile boolean closed;
     Dialog dialog;
     public Display(MIDlet m){host=m;}
+    /** True for any event the Classic can send for its Backspace key. */
+    public static boolean isErase(int k,KeyEvent e){
+        return k==KeyEvent.KEYCODE_DEL||k==KeyEvent.KEYCODE_FORWARD_DEL||e.getScanCode()==14
+            ||e.getUnicodeChar()==8||e.getUnicodeChar()==127;
+    }
+    /** Delete the selection, or the character before the cursor. */
+    public static void eraseOne(EditText t){
+        int a=t.getSelectionStart(),b=t.getSelectionEnd();
+        if(a<0)return;
+        Editable x=t.getText();
+        if(a!=b)x.delete(Math.min(a,b),Math.max(a,b));
+        else if(a>0)x.delete(a-1,a);
+    }
     public static Display getDisplay(MIDlet m){return m.displayBridge;}
     public void setCurrent(Displayable d){show(d,null);}
     public void setCurrent(Alert d,Displayable next){show(d,next);}
@@ -222,6 +237,15 @@ public class Display {
                             (box.flags&TextField.NUMERIC)!=0?2:InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
                     input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(box.max)});
                     input.setText(box.body);input.setSelection(input.length());b.setView(input);
+                    input.setOnKeyListener(new View.OnKeyListener(){
+                        public boolean onKey(View v,int k,KeyEvent e){
+                            if(MIDlet.DEBUG_KEYS&&e.getAction()==KeyEvent.ACTION_DOWN&&e.getUnicodeChar()<32)
+                                Toast.makeText(host,"key "+k+" scan "+e.getScanCode()+" uni "+e.getUnicodeChar(),Toast.LENGTH_SHORT).show();
+                            if(!isErase(k,e))return false;
+                            if(e.getAction()==KeyEvent.ACTION_DOWN)eraseOne((EditText)v);
+                            return true;
+                        }
+                    });
                 }else b.setMessage(f.body);
                 if(next!=null)b.setPositiveButton("OK",new DialogInterface.OnClickListener(){
                     public void onClick(DialogInterface di,int i){setCurrent(next);}
@@ -264,10 +288,12 @@ public class Display {
                 code=current instanceof berryssh.device.TerminalCanvas &&
                     ((berryssh.device.TerminalCanvas)current).panelOpen()?-15:13;
                 break;
-            case 67:code=8;break;
+            case 67:case 112:code=8;break;
             case 61:code=9;break;
             case 111:code=27;break;
-            default:code=e.getUnicodeChar();if(code==0)return false;
+            default:
+                if(e.getScanCode()==14||e.getUnicodeChar()==8||e.getUnicodeChar()==127){code=8;break;}
+                code=e.getUnicodeChar();if(code==0)return false;
         }
         Canvas c=(Canvas)current;
         if(e.getRepeatCount()==0)c.keyPressed(code);else c.keyRepeated(code);

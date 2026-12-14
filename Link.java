@@ -94,7 +94,7 @@ public final class Link {
         stop();
         final int id=generation;
         config=host.linkSettings();
-        font=prefs.getInt("font",config.fontSize()<0?0:config.fontSize());
+        font=prefs.getInt("font",config.fontSize()<0?3:config.fontSize());
         waiting(paired()?"Connecting to laptop…":"Looking for a pairing request…");
         worker=new Thread(()->connect(id,forced),"ClaudeBerry-Link");
         worker.start();

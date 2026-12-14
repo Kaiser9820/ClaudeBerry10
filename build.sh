@@ -27,6 +27,8 @@ for block in pathlib.Path('adapter.java.in').read_text().split('// FILE ')[1:]:
     name,source=block.split('\n',1)
     f=out/'javax/microedition'/name
     f.parent.mkdir(parents=True,exist_ok=True)
+    import os
+    if os.environ.get('KEYDEBUG'):source=source.replace('DEBUG_KEYS=false','DEBUG_KEYS=true')
     f.write_text('package javax.microedition.'+name.split('/')[0]+';\n'+source)
 p=out/'berryssh/device/BerrysshMIDlet.java'
 s=p.read_text()
@@ -40,7 +42,14 @@ s=s.replace("private void shutdown() {", """private void shutdown() {
             promptLock.notifyAll();
         }""")
 p.write_text(s)
+p=out/'berryssh/terminal/VT320.java'
+s=p.read_text()
+old='BackSpace[0] = BackSpace[1] = BackSpace[2] = BackSpace[3] = "\\b";'
+assert s.count(old)==1,'VT320 backspace line not found'
+s=s.replace(old,old.replace('"\\b"','"\\177"'))
+p.write_text(s)
 p=out/'berryssh/crypto/EntropyPool.java'
+
 s=p.read_text()
 a=s.index('    public void seed()')
 b=s.index('    public byte[] nextBytes',a)
