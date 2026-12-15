@@ -18,7 +18,7 @@ import bridge
 
 HOST = '169.254.0.2'
 PHONE = '169.254.0.1'
-SHA = '9f8d7b473d3cbab74ef7cbe7fe395c00ca579827c4463644e8196135b1bf4ed9'
+SHA = '672a814f50dd711c30a47b2cb9d99fcd4fe7e974daaa8107840bef007dfa6a88'
 
 
 def package():

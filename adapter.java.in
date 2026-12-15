@@ -39,11 +39,25 @@ public class Graphics {
     final android.graphics.Canvas c;
     final Paint p=new Paint();
     Font font=Font.getFont(0,0,Font.SIZE_SMALL);
-    Graphics(android.graphics.Canvas canvas){c=canvas;c.save();}
+    boolean glass;
+    Graphics(android.graphics.Canvas canvas){this(canvas,false);}
+    Graphics(android.graphics.Canvas canvas,boolean polished){c=canvas;glass=polished;c.save();}
     public void setColor(int rgb){p.setColor(rgb|0xff000000);}
     public void setFont(Font f){font=f;}
     public void setClip(int x,int y,int w,int h){c.restore();c.save();c.clipRect(x,y,x+w,y+h);}
-    public void fillRect(int x,int y,int w,int h){c.drawRect(x,y,x+w,y+h,p);}
+    public void fillRect(int x,int y,int w,int h){
+        if(glass && w>160 && h>30 && h<160){
+            int base=p.getColor();
+            Paint material=new Paint(Paint.ANTI_ALIAS_FLAG);
+            int top=Color.rgb(Math.min(255,Color.red(base)+18),Math.min(255,Color.green(base)+18),Math.min(255,Color.blue(base)+20));
+            material.setShader(new LinearGradient(0,y,0,y+h,top,base,Shader.TileMode.CLAMP));
+            RectF panel=new RectF(x+2,y+2,x+w-2,y+h-2);
+            c.drawRoundRect(panel,14,14,material);
+            material.setShader(null);material.setStyle(Paint.Style.STROKE);
+            material.setStrokeWidth(1);material.setColor(0x35ffffff);
+            c.drawRoundRect(panel,14,14,material);
+        }else c.drawRect(x,y,x+w,y+h,p);
+    }
     public void drawRect(int x,int y,int w,int h){
         fillRect(x,y,w+1,1);fillRect(x,y+h,w+1,1);fillRect(x,y,1,h+1);fillRect(x+w,y,1,h+1);
     }
@@ -209,7 +223,7 @@ public class Display {
                 screen.view=new View(host){
                     protected void onDraw(android.graphics.Canvas c){
                         int depth=c.getSaveCount();
-                        try{if(screen instanceof Canvas)c.scale(((Canvas)screen).zoom(),((Canvas)screen).zoom());screen.paint(new Graphics(c));}finally{c.restoreToCount(depth);}
+                        try{if(screen instanceof Canvas)c.scale(((Canvas)screen).zoom(),((Canvas)screen).zoom());screen.paint(new Graphics(c,screen instanceof berryssh.device.ListScreen));}finally{c.restoreToCount(depth);}
                     }
                     protected void onSizeChanged(int w,int h,int oldW,int oldH){
                         if(w>0&&h>0){screen.sizeChanged(screen.getWidth(),screen.getHeight());screen.showNotify();}
@@ -309,6 +323,8 @@ public class Display {
                 code=e.getUnicodeChar();if(code==0)return false;
         }
         Canvas c=(Canvas)current;
+        if(e.getRepeatCount()==0 && (k==23||k==66||k==160||k==96) && c.view!=null)
+            c.view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         if(e.getRepeatCount()==0)c.keyPressed(code);else c.keyRepeated(code);
         return true;
     }

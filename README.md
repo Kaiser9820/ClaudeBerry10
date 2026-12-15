@@ -4,7 +4,7 @@
 <p align="center"><strong>One laptop. One Classic. The same Claude Code terminal.</strong></p>
 <p align="center"><a href="#pair-once">Pair once</a> · <a href="#use-the-trackpad">Trackpad</a> · <a href="PORT.md">Build and troubleshooting</a> · <a href="#trust-and-limitations">Privacy</a></p>
 
-> **0.3.4 experimental** · Rooted BlackBerry Classic Q20 with BB10 10.3.x Android runtime and a Linux laptop. Physical device validation pending.
+> **0.3.5 experimental** · Rooted BlackBerry Classic Q20 with BB10 10.3.x Android runtime and a Linux laptop. Physical device validation pending.
 
 | [Download Q20 BAR](https://github.com/Kaiser9820/ClaudeBerry10/raw/refs/heads/main/ClaudeBerry10-Q20.bar) | [Alternative APK](https://github.com/Kaiser9820/ClaudeBerry10/raw/refs/heads/main/ClaudeBerry10.apk) | [Linux bridge.py](https://github.com/Kaiser9820/ClaudeBerry10/raw/refs/heads/main/bridge.py) | [Checksums](SHA256SUMS) |
 | --- | --- | --- | --- |
@@ -84,3 +84,12 @@ The app searches for the laptop when opened, including first launch. Start the l
 The phone remembers the laptop identity and reconnects when the app is opened or resumed. The laptop service retries after failures. Boot startup depends on system permission to enable user lingering. USB insertion alone does not currently launch the phone app. An AirPods-style operating-system popup is not implemented. Physical Q20 validation is still required.
 
 Screen transitions use a short fade respecting the system animation scale. Touch feedback uses the system haptic setting. Glass blur, USB-triggered phone launch and physical haptic validation remain unfinished.
+
+
+## Experimental USB launch and visual polish in 0.3.5
+
+The Android receiver checks USB power on a power-connected event and requests app launch. BB10 delivery of this event has not been validated. Open the app manually if no launch occurs. One-time pairing still requires matching the codes. A USB charger that reports USB power can also trigger launch.
+
+Menus have rounded gradient panels and subtle highlights. This is a glass-inspired treatment without live blur or refraction. Selection feedback uses the system haptic setting on touch and Enter or trackpad click. Screen fades respect the system animation scale and never delay terminal input. Hardware vibration, frame rate and USB activation require testing on the Q20.
+
+Build checks passed. This release does not claim full AirPods-style OS integration.

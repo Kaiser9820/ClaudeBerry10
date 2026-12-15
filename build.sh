@@ -17,7 +17,7 @@ cp -r "$src/ssh/res/fonts" "$out/dex/"
 cp "$src"/{LICENSE,NOTICE.md} "$out/dex/"
 cp PORT.md "$out/dex/"
 cp -r "$src/ssh/src/berryssh" "$out/"
-cp VoiceRecorder.java "$out/berryssh/device/"
+cp VoiceRecorder.java UsbLaunchReceiver.java "$out/berryssh/device/"
 sed -i 's|x.com/|github.com/|g' "$out/berryssh/device/AboutScreen.java"
 sed -i 's/BlackBerry 9900/BlackBerry Classic Q20/g;s/private String badge = ""/private String badge = "@Kaiser9820"/' "$out/berryssh/device/BerrysshMIDlet.java"
 python3 - "$out" <<'PY'
