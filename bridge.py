@@ -26,8 +26,8 @@ ROOT = Path.home()/'.local/share/claudeberry-link'
 PORT = 42720
 PHONE=[None]
 TMUX = ['tmux','-L','claudeberry-link','-f','/dev/null']
-SESSION = 'pocket'
-PRIVATE = [ipaddress.ip_network(s) for s in ('10.0.0.0/8','192.168.0.0/16','172.16.0.0/12','100.64.0.0/10','127.0.0.0/8')]
+SESSION = 'agents'
+PRIVATE = [ipaddress.ip_network(s) for s in ('10.0.0.0/8','192.168.0.0/16','172.16.0.0/12','100.64.0.0/10','127.0.0.0/8','169.254.0.1/32','169.254.0.2/32')]
 def local(ip):
     return any(ipaddress.ip_address(ip) in subnet for subnet in PRIVATE)
 
@@ -89,12 +89,15 @@ def authenticate(s,pin,secret):
     if not (20<=cols<=240 and 8<=rows<=120): raise ValueError
     return cols,rows
 
+def launch(config):
+    return str(Path.home()), 'exec '+shlex.quote(config['claude'])+' agents'
+
 def start_session():
     if sp.run(TMUX+['has-session','-t','='+SESSION],stderr=sp.DEVNULL).returncode:
         config=json.loads((ROOT/'project').read_text())
-        cmd='exec '+shlex.quote(config['claude'])
+        cwd,cmd=launch(config)
         sp.run(TMUX+['new-session','-d','-x','90','-y','48','-s',SESSION,
-                    '-c',config['cwd'],cmd],check=True)
+                    '-c',cwd,cmd],check=True)
         sp.run(TMUX+['set-option','-t',SESSION,'window-size','smallest'],check=True)
 
 def attach():
@@ -161,7 +164,7 @@ def serve(host,pairing):
             raise SystemExit('Already linked. Revoke first.' if pairing else 'Run pair first.')
         ctx,pin=certificate()
         done=threading.Event()
-        if not pairing:start_session()
+        # Start the session view only after phone authentication.
         with socket.create_server((host,PORT)) as listener:
             listener.settimeout(1)
             disc=threading.Thread(target=discovery,args=(host,pin,pairing,done),daemon=True);disc.start()
@@ -202,22 +205,27 @@ def install():
     save('bridge.py',Path(__file__).read_bytes())
     unit.write_text('[Unit]\nDescription=ClaudeBerry Link\nWants=network-online.target\nAfter=network-online.target\n'
                     '[Service]\nExecStart=/usr/bin/python3 "%h/.local/share/claudeberry-link/bridge.py" serve\n'
-                    'Restart=always\nRestartSec=5\nUMask=0077\n'
+                    'Restart=on-failure\nRestartSec=5\nUMask=0077\n'
                     '[Install]\nWantedBy=default.target\n')
     sp.run(['systemctl','--user','daemon-reload'],check=True)
-    sp.run(['systemctl','--user','enable','--now',unit.name],check=True)
-    # Keep it running from boot, before anyone logs in. Harmless if the system refuses.
-    sp.run(['loginctl','enable-linger',os.environ.get('USER','')],stderr=sp.DEVNULL,stdout=sp.DEVNULL)
+    sp.run(['systemctl','--user','enable',unit.name],check=True)
+    sp.run(['systemctl','--user','restart',unit.name],check=True)
+    # Best-effort boot startup. Report failure instead of promising it.
+    result=sp.run(['loginctl','enable-linger',os.environ.get('USER','')],stderr=sp.DEVNULL,stdout=sp.DEVNULL)
+    if result.returncode:print('Startup enabled at login. Boot startup could not be enabled.')
 
 def lan_interfaces():
     found=[]
-    for line in sp.getoutput('ip -4 -o addr show scope global').splitlines():
+    for line in sp.getoutput('ip -4 -o addr show up').splitlines():
         parts=line.split()
         if len(parts)>3:
             try:iface=ipaddress.ip_interface(parts[3])
             except ValueError:continue
             if local(str(iface.ip)):found.append(iface)
     return found
+
+def addresses():
+    return ", ".join(lan_addresses()) or "Check laptop network settings"
 
 def lan_addresses():
     return [str(i.ip) for i in lan_interfaces()]
@@ -278,9 +286,9 @@ def pair(args,easy):
         print('  1. Put the Classic on the same Wi-Fi as this laptop'+(' ('+', '.join(found)+')' if found else '')+'.')
         print('  2. On the Classic, open ClaudeBerry10 and choose Pair laptop.')
         print('  3. Compare the four groups of characters, tap Match, then type yes here.')
-        print('Working folder for Claude Code:',os.getcwd(),flush=True)
+        print('Claude Code sessions from all projects will appear.',flush=True)
     if not serve(args.bind,True):raise SystemExit('Pairing timed out.')
-    save('project',json.dumps({'cwd':os.getcwd(),'claude':shutil.which('claude')}).encode())
+    save('project',json.dumps({'agents':True,'claude':shutil.which('claude')}).encode())
     print('Linked. Run bridge.py attach in another terminal to view this session.')
     if shutil.which('ufw') and PHONE[0]:
         print('If the phone cannot connect later, allow it through the firewall:')
@@ -288,10 +296,10 @@ def pair(args,easy):
     if args.bind=='0.0.0.0' and shutil.which('systemctl') and sys.stdin.isatty():
         if easy:
             print('\nConnect automatically? The bridge starts when you log in, so opening the app')
-            print('on the Classic reaches Claude Code in',os.getcwd()+'. Turn it off any time with: bridge.py uninstall')
+            print('on the Classic opens your session list. Turn it off with: bridge.py uninstall')
             ask='Start automatically at login [Y/n] '
         else:
-            print('Start Link and Claude Code automatically at Linux login in this project?')
+            print('Start Link automatically at Linux login?')
             ask='Install the user service [y/N] '
         answer=input(ask).strip().lower()
         if answer in (('','y','yes') if easy else ('y','yes')):

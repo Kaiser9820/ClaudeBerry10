@@ -96,6 +96,7 @@ def exercise():
             f.result(3)
     finally:
         os.close(slave);os.close(fd)
+    assert b.local('169.254.0.1') and b.local('169.254.0.2') and not b.local('169.254.0.3')
     assert b.local('192.168.3.15') and not b.local('8.8.8.8')
     print('PASS: TLS 1.2, reject, pair, exclusivity, reconnect, replay rejection, PTY in/out, revoke')
     # Compare Android wire calculations with Python using synthetic test data.

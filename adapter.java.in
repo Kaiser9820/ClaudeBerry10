@@ -222,12 +222,24 @@ public class Display {
                                 footer=screen instanceof berryssh.device.ListScreen && y>=getHeight()-32;
                                 if(!footer)screen.pointerPressed(x,y);break;
                             case 2:if(!footer)screen.pointerDragged(x,y);break;
-                            case 1:if(footer)menu();else screen.pointerReleased(x,y);break;
+                            case 1:
+                                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                                if(footer)menu();else screen.pointerReleased(x,y);break;
                         }
                         return true;
                     }
                 };
                 host.setContentView(screen.view);
+                if(!(screen instanceof berryssh.device.TerminalCanvas)){
+                    float scale=android.provider.Settings.Global.getFloat(host.getContentResolver(),
+                        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f);
+                    if(scale>0){
+                        android.view.animation.AlphaAnimation fade=new android.view.animation.AlphaAnimation(0.65f,1f);
+                        fade.setDuration((long)(260*Math.min(scale,2f)));
+                        fade.setInterpolator(new android.view.animation.DecelerateInterpolator());
+                        screen.view.startAnimation(fade);
+                    }
+                }
             }else{
                 Form f=(Form)d;
                 AlertDialog.Builder b=new AlertDialog.Builder(host).setTitle(f.title).setCancelable(false);

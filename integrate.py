@@ -23,7 +23,7 @@ change('connections.setHint("Menu for New, Edit, Delete, Settings");','''link=ne
         connections.setHint("Move to choose  ·  Click to open  ·  Menu for options");
         connections.addCommand(manualAddress);
         connections.addCommand(forgetLaptop);''')
-change('        // Only on launch:', '''        if(link.paired()){link.start(null);return;}
+change('        // Only on launch:', '''        if(link!=null){link.start(null);return;}
         // Only on launch:''')
 change('        connections.setRows(names, details);','''        String[] full=new String[names.length+1],info=new String[details.length+1];
         full[0]=link.name();info[0]=link.detail();
@@ -31,7 +31,7 @@ change('        connections.setRows(names, details);','''        String[] full=n
         System.arraycopy(details,0,info,1,details.length);
         connections.setRows(full,info);''')
 change('    private void open(int index) {','''    private void open(int index) {
-        if(index==0){link.start(null);return;}
+        if(index==0){if(link!=null){link.start(null);return;}}
         index--;''')
 change('int index = connections.selectedIndex();','int index = connections.selectedIndex()-1;')
 change('        if (from == connections) {','''        if (from == connections) {
